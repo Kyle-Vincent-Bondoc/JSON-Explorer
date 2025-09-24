@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>JSON Explorer</title>
+<style>
+  body { font-family: Arial, sans-serif; background:#1e1e1e; color:#eee; margin:0; padding:20px; }
+  h1 { text-align:center; color:#ffd700; }
+  #explorer { background:#2e2e2e; padding:10px; border-radius:8px; }
+  ul { list-style:none; padding-left:20px; }
+  li { margin:3px 0; }
+  .key { color:#6cf; cursor:pointer; }
+  input[type="text"] { background:#333; border:1px solid #555; color:#fff; padding:2px; border-radius:4px; }
+  #toolbar { margin:15px 0; display:flex; gap:10px; justify-content:center; align-items:center; flex-wrap:wrap; }
+  #toolbar button { padding:8px 15px; background:#444; color:#ffd700; border:none; border-radius:6px; cursor:pointer; }
+  #toolbar button:hover { background:#666; }
+  #loadInput { display:none; }
+  #filenameInput { padding:6px; border-radius:6px; border:1px solid #555; background:#222; color:#eee; }
+</style>
+</head>
+<body>
+<h1>JSON Explorer</h1>
+<div id="toolbar">
+  <input id="filenameInput" type="text" placeholder="Enter filename (optional)">
+  <button id="saveBtn">💾 Save Changes</button>
+  <button id="loadBtn">📂 Load JSON</button>
+  <input type="file" id="loadInput" accept=".json">
+</div>
+<div id="explorer"></div>
+
+<script>
+let data = {}; // 100% empty start
+
+let expanded = new Set();
+
+function renderJSON(obj, container, path = "") {
+  const ul = document.createElement("ul");
+
+  Object.keys(obj).forEach(key => {
+    const li = document.createElement("li");
+    const val = obj[key];
+    const nodePath = path ? path + "." + key : key;
+
+    const keySpan = document.createElement("span");
+    keySpan.textContent = key + ": ";
+    keySpan.className = "key";
+    li.appendChild(keySpan);
+
+    if (typeof val === "object" && val !== null) {
+      const toggle = document.createElement("button");
+      toggle.textContent = expanded.has(nodePath) ? "[-]" : "[+]";
+
+      const childUl = document.createElement("ul");
+      childUl.style.display = expanded.has(nodePath) ? "block" : "none";
+
+      toggle.onclick = () => {
+        if (childUl.style.display === "none") {
+          childUl.style.display = "block";
+          toggle.textContent = "[-]";
+          expanded.add(nodePath);
+        } else {
+          childUl.style.display = "none";
+          toggle.textContent = "[+]";
+          expanded.delete(nodePath);
+        }
+      };
+
+      li.insertBefore(toggle, keySpan);
+
+      renderJSON(val, childUl, nodePath);
+      li.appendChild(childUl);
+
+    } else {
+      const input = document.createElement("input");
+      input.type = "text";
+      input.value = val;
+      input.onchange = () => {
+        obj[key] = parseValue(input.value);
+      };
+      li.appendChild(input);
+    }
+
+    let addBtn = document.createElement("button");
+    addBtn.textContent = "Add";
+    addBtn.onclick = () => {
+      const newKey = prompt("Enter new key:");
+      if (newKey) {
+        obj[newKey] = "";
+        refresh();
+        expanded.add(nodePath);
+      }
+    };
+    li.appendChild(addBtn);
+
+    ul.appendChild(li);
+  });
+
+  container.appendChild(ul);
+}
+
+function parseValue(val) {
+  if (val === "true") return true;
+  if (val === "false") return false;
+  if (!isNaN(val) && val.trim() !== "") return Number(val);
+  return val;
+}
+
+function refresh() {
+  const explorer = document.getElementById("explorer");
+  explorer.innerHTML = "";
+  renderJSON(data, explorer);
+}
+
+function saveJSON() {
+  const jsonStr = JSON.stringify(data, null, 2);
+  const blob = new Blob([jsonStr], { type: "application/json" });
+
+  const filenameInput = document.getElementById("filenameInput").value.trim();
+  let filename;
+
+  if (filenameInput) {
+    filename = filenameInput.endsWith(".json") ? filenameInput : filenameInput + ".json";
+  } else {
+    const now = new Date();
+    const timestamp = now.getFullYear() + "-" +
+      String(now.getMonth()+1).padStart(2,"0") + "-" +
+      String(now.getDate()).padStart(2,"0") + "_" +
+      String(now.getHours()).padStart(2,"0") + "-" +
+      String(now.getMinutes()).padStart(2,"0") + "-" +
+      String(now.getSeconds()).padStart(2,"0");
+    filename = "data_" + timestamp + ".json";
+  }
+
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(blob);
+  link.download = filename;
+  link.click();
+  URL.revokeObjectURL(link.href);
+}
+
+function loadJSON(file) {
+  const reader = new FileReader();
+  reader.onload = (e) => {
+    try {
+      data = JSON.parse(e.target.result);
+      expanded.clear();
+      refresh();
+    } catch (err) {
+      alert("Invalid JSON file.");
+    }
+  };
+  reader.readAsText(file);
+}
+
+document.getElementById("saveBtn").onclick = saveJSON;
+document.getElementById("loadBtn").onclick = () => document.getElementById("loadInput").click();
+document.getElementById("loadInput").onchange = (e) => {
+  if (e.target.files.length > 0) {
+    loadJSON(e.target.files[0]);
+  }
+};
+
+refresh();
+</script>
+</body>
+</html>
